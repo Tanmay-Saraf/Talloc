@@ -1,11 +1,11 @@
 CC = gcc
 CFLAGS = -Wall -Werror -Wextra -std=c17
 
-TARGET  = output
+TARGET  = talloc
 
 all : ${TARGET}
 
-output : malloc.o
+${TARGET} : malloc.o
 		${CC} ${CFLAGS} -o ${TARGET} malloc.o
 malloc.o : malloc.c
 			${CC} ${CFLAGS} -c malloc.c
