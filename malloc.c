@@ -1,7 +1,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <assert.h>
-#include <stdint.h>
+#include <stddef.h>
 #include <stdbool.h>
 
 #define todo \
@@ -18,11 +18,11 @@ typedef struct block{
 } block;
 
 #define HEAP_CAP_BYTES 640000
-#define HEAP_CAP_WORDS (HEAP_CAP_BYTES/(sizeof(uintptr_t)))
+#define HEAP_CAP_WORDS (HEAP_CAP_BYTES/(sizeof(max_align_t)))
 #define HEAP_LIST_CAP 1024
-#define META_DATA_SIZE (sizeof(block)/sizeof(uintptr_t))
+#define META_DATA_SIZE ((sizeof(block) + sizeof(max_align_t) - 1)/sizeof(max_align_t))
 
-static uintptr_t heap[HEAP_CAP_WORDS] = {0};
+static max_align_t heap[HEAP_CAP_WORDS] = {0};
 static block *list_head = (block *)heap;
 static bool initialized = false;
 
@@ -46,7 +46,7 @@ void *heap_alloc(size_t size_bytes){
     if(size_bytes == 0)return NULL;
     if(!initialized)heap_init();
 
-    size_t size_words = (size_bytes + sizeof(uintptr_t) - 1)/ sizeof(uintptr_t);
+    size_t size_words = (size_bytes + sizeof(max_align_t) - 1)/ sizeof(max_align_t);
     size_t required = size_words + META_DATA_SIZE;
     block *temp = list_head;
 
@@ -58,7 +58,7 @@ void *heap_alloc(size_t size_bytes){
     block *next = temp->right;
     
     if(temp->size - required > META_DATA_SIZE){
-        block *newPtr = (block *)((uintptr_t *)temp + required);
+        block *newPtr = (block *)((max_align_t *)temp + required);
         newPtr->size = temp->size - required;
         temp->right = newPtr;
         newPtr->left = temp;
@@ -68,13 +68,15 @@ void *heap_alloc(size_t size_bytes){
     
     temp->size = 0;
 
-    return temp + 1;
+    return (max_align_t *)temp + META_DATA_SIZE;
 }
 
 void heap_free(void *ptr){
     if(ptr == NULL)return ;
+    max_align_t* aligned_ptr = (max_align_t *)ptr;
+    assert(aligned_ptr >= heap && aligned_ptr < heap + HEAP_CAP_WORDS);
 
-    block *real_ptr = (block *)ptr - 1;
+    block *real_ptr = (block *)(aligned_ptr - META_DATA_SIZE);
     
     assert(real_ptr->size == 0);
 
@@ -83,9 +85,9 @@ void heap_free(void *ptr){
 
 
     if(next){
-        real_ptr->size = (uintptr_t *)next - (uintptr_t *)real_ptr;
+        real_ptr->size = (max_align_t *)next - (max_align_t *)real_ptr;
     }else{
-        real_ptr->size = heap + HEAP_CAP_WORDS - (uintptr_t *)real_ptr;
+        real_ptr->size = heap + HEAP_CAP_WORDS - (max_align_t *)real_ptr;
     }
 
     if(prev && prev->size > 0){
