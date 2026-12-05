@@ -4,7 +4,9 @@ My own implementation of `malloc` written in C.
 > **NOTE :** This allocator is built for learning purposes to explore low level memory management, not to outperform production allocators
 
 ## Limitations
-- will add later...
+- Uses a fixes size heap.
+- heap_alloc runs in O(n)
+- Not thread safe 
 
 ## Build & Run
 1. Clone the repo:
