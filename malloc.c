@@ -1,6 +1,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <assert.h>
+#include <stdint.h>
 
 #define todo \
     do \
@@ -9,13 +10,14 @@
         abort(); \
     }while(0)
 
-#define HEAP_CAP 640000
+#define HEAP_CAP_BYTES 640000
+#define HEAP_CAP_WORDS (HEAP_CAP_BYTES/(sizeof(uintptr_t)))
 #define HEAP_LIST_CAP 1024
 
-static char heap[HEAP_CAP] = {0};
+static uintptr_t heap[HEAP_CAP_WORDS] = {0};
 
 typedef struct{
-    void *start;
+    uintptr_t *start;
     size_t size;
 } chunk;
 
@@ -27,23 +29,23 @@ typedef struct{
 
 list allocated_chunks;
 
-list freed_chunks = (list){
-    {
+list freed_chunks = {
+    .chunks = {
         {
             heap,
-            HEAP_CAP,
+            HEAP_CAP_WORDS,
         },
     },
-    1,
+    .list_size = 1,
 };
 
 void heap_dump(list *list_used){
     for(size_t i = 0 ; i < list_used->list_size ; i++){
-        printf("start : %p , size : %zu\n" , list_used->chunks[i].start , list_used->chunks[i].size);
+        printf("start : %p , size : %zu\n" , (void *)list_used->chunks[i].start , list_used->chunks[i].size);
     }
 }
 
-void list_insert(list *list_used, void *ptr , size_t size){
+void list_insert(list *list_used, uintptr_t *ptr , size_t size){
     assert(list_used->list_size < HEAP_LIST_CAP);
     list_used->chunks[list_used->list_size++] = (chunk){
         ptr,
@@ -71,7 +73,7 @@ void heap_merge(){
         size_t cnt = 0;
         for(size_t i = 1 ; i < freed_chunks.list_size ; i++){
             chunk *curr = &freed_chunks.chunks[cnt];
-            if((char *)curr->start + curr->size == freed_chunks.chunks[i].start){
+            if(curr->start + curr->size == freed_chunks.chunks[i].start){
                 curr->size += freed_chunks.chunks[i].size;
             }else{
                 freed_chunks.chunks[++cnt] = freed_chunks.chunks[i];
@@ -81,29 +83,30 @@ void heap_merge(){
     }
 }
 
-void *heap_alloc(size_t size){
-    if(size == 0)return NULL;
+void *heap_alloc(size_t size_bytes){
+    if(size_bytes == 0)return NULL;
+    size_t size_words = (size_bytes + sizeof(uintptr_t) - 1)/ sizeof(uintptr_t);
     heap_merge();
     for(size_t i = 0 ; i < freed_chunks.list_size ; i++){
-        if(freed_chunks.chunks[i].size >= size){
-            void *result = freed_chunks.chunks[i].start;
-            size_t tail_size = freed_chunks.chunks[i].size - size;
-            list_insert(&allocated_chunks , result , size);
+        if(freed_chunks.chunks[i].size >= size_words){
+            uintptr_t *result = freed_chunks.chunks[i].start;
+            size_t tail_size = freed_chunks.chunks[i].size - size_words;
+            list_insert(&allocated_chunks , result , size_words);
             list_remove(&freed_chunks , i);
-            if(tail_size > 0)list_insert(&freed_chunks , (char *)result + size , tail_size);
+            if(tail_size > 0)list_insert(&freed_chunks , result + size_words , tail_size);
             return result;
         }
     }
     return NULL;
 }
 
-int heap_find(void *ptr){
+int heap_find(uintptr_t *ptr){
     int l = 0;
     int r = allocated_chunks.list_size-1;
 
     while(l <= r){
         int mid = l + (r-l)/2;
-        void *temp = allocated_chunks.chunks[mid].start;
+        uintptr_t *temp = allocated_chunks.chunks[mid].start;
 
         if(temp == ptr){
             return mid;
@@ -127,24 +130,32 @@ void heap_free(void *ptr){
 }
 
 int main(){
-    void *root = heap_alloc(20);
-    // void *arr[10];
-    for(int i = 1 ; i < 10 ; i++){
-        void *p = heap_alloc(10);
-        heap_free(p);
-        // arr[i] = p;
-    }
 
+    void* p = heap_alloc(1);
+    // heap_alloc(9);
+    heap_free(p);
+    heap_alloc(10);
     heap_dump(&allocated_chunks);
+    printf("\n----------------------------\n");
+    heap_dump(&freed_chunks);
+    // void *root = heap_alloc(20);
+    // void *arr[10];
+    // for(int i = 1 ; i < 10 ; i++){
+    //     void *p = heap_alloc(10);
+    //     heap_free(p);
+    //     // arr[i] = p;
+    // }
+
+    // heap_dump(&allocated_chunks);
 
     // for(int i = 1 ; i < 10 ; i++){
     //     if(i % 2 == 0)heap_free(arr[i]);
     // }
 
-    heap_free(root);
-    heap_dump(&allocated_chunks);
-    printf("\n----------------------\n");
-    heap_dump(&freed_chunks);
+    // heap_free(root);
+    // heap_dump(&allocated_chunks);
+    // printf("\n----------------------\n");
+    // heap_dump(&freed_chunks);
 
     return 0;
 }

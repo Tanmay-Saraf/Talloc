@@ -1,5 +1,5 @@
 CC = gcc
-CFLAGS = -Wall -Werror -Wextra -std=c17
+CFLAGS = -Wall -Werror -Wextra -std=c17 -pedantic
 
 TARGET  = talloc
 
